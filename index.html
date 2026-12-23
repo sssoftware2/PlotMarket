@@ -245,5 +245,9 @@
     $("menuBtn").addEventListener("click",()=>{const nav=$("navlinks"),open=nav.classList.toggle("open");$("menuBtn").setAttribute("aria-expanded",String(open));$("menuBtn").textContent=open?"×":"☰"});document.querySelectorAll(".navlinks a").forEach(a=>a.addEventListener("click",()=>{$("navlinks").classList.remove("open");$("menuBtn").setAttribute("aria-expanded","false");$("menuBtn").textContent="☰"}));
     ["loginTop","footerLogin"].forEach(id=>$(id).addEventListener("click",e=>{e.preventDefault();toast("Login and secure user accounts will be added in the next phase.")}));$("footerRequirement").addEventListener("click",e=>{e.preventDefault();openModal("requirement")});$("footerSell").addEventListener("click",e=>{e.preventDefault();openModal("sell")});$("year").textContent=new Date().getFullYear();renderPlots();loadFromSheets();
   </script>
+<!-- aapka baaki HTML aur List your property form bilkul waisa hi rahega -->
+
+  <script type="module" src="js/main.js"></script>
+</body>
 </body>
 </html>

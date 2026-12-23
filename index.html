@@ -581,8 +581,18 @@ if (!authOtpState.emailVerified || authOtpState.verifiedEmail !== data.email.tri
 if (!authOtpState.phoneVerified || authOtpState.verifiedPhone !== data.phone.trim()) {
   throw new Error("Pehle mobile OTP verify karein.");
 }
-
-
+let authOtpState = {
+  emailVerified: false,
+  phoneVerified: false,
+  verifiedEmail: "",
+  verifiedPhone: "",
+  emailVerifyToken: "",
+  phoneVerifyToken: ""
+};
+authOtpState.emailVerifyToken = res?.verifyToken || "";
+authOtpState.phoneVerifyToken = res?.verifyToken || "";
+emailVerifyToken: authOtpState.emailVerifyToken,
+phoneVerifyToken: authOtpState.phoneVerifyToken
   </script>
 </body>
 </html>

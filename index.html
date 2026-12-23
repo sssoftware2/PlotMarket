@@ -128,12 +128,12 @@
       <!-- <div class="hero-visual" aria-label="Illustration of divided land plots"><div class="field-lines"></div><div class="float-info">Find a place to build<strong>Your next chapter</strong></div><div class="float-badge">BUY · SELL · DISCOVER</div></div> -->
     <div class="hero-visual" aria-label="Land plot wallpaper slideshow">
   <div class="hero-slider" id="heroSlider">
-    <img class="slide active" src="plot1.png" alt="Green residential land plot">
-    <img class="slide" src="plot2.png" alt="Open agricultural land">
-    <img class="slide" src="plot3.png" alt="Commercial plot area">
+    <img class="slide active" src="https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=82" alt="Green residential land plot">
+    <img class="slide" src="https://images.unsplash.com/photo-1472396961693-142e6e269027?auto=format&fit=crop&w=1200&q=82" alt="Open agricultural land">
+    <img class="slide" src="https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1200&q=82" alt="Commercial plot area">
   </div>
   <div class="hero-overlay"></div>
-  <div class="float-info">Find a place to build<strong></strong></div>
+  <div class="float-info">Find a place to build<strong>Your next chapter</strong></div>
   <div class="float-badge">BUY · SELL · DISCOVER</div>
   <div class="slider-dots" id="sliderDots"></div>
 </div>
@@ -259,11 +259,45 @@
           ? "Log in to submit your plot listings."
           : "Register a free account to list your property on PlotMarket.";
         let fields = "";
-        if(isRegister){
-          fields += `<div class="field full"><label for="f_name">FULL NAME</label><input id="f_name" name="name" type="text" placeholder="Your full name" required></div>`;
-        }
-        fields += `<div class="field full"><label for="f_email">EMAIL ADDRESS</label><input id="f_email" name="email" type="email" placeholder="name@example.com" required></div>`;
-        fields += `<div class="field full"><label for="f_password">PASSWORD</label><input id="f_password" name="password" type="password" placeholder="${isRegister?'Min 4 characters':'Enter password'}" minlength="4" required></div>`;
+       
+        if (isRegister) {
+  fields += `
+    <div class="field full"><label for="f_name">FULL NAME</label><input id="f_name" name="name" type="text" placeholder="Your full name" required></div>
+    <div class="field full">
+      <label for="f_phone">MOBILE NUMBER</label>
+      <div style="display:flex;gap:8px">
+        <input id="f_phone" name="phone" type="tel" placeholder="10-digit mobile number" pattern="[0-9]{10}" maxlength="10" required style="flex:1">
+        <button type="button" class="btn outline tiny" id="sendPhoneOtp">Send OTP</button>
+      </div>
+    </div>
+    <div class="field full">
+      <label for="f_phone_otp">MOBILE OTP</label>
+      <div style="display:flex;gap:8px">
+        <input id="f_phone_otp" name="phoneOtp" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" style="flex:1">
+        <button type="button" class="btn outline tiny" id="verifyPhoneOtp">Verify</button>
+      </div>
+    </div>
+  `;
+}
+fields += `
+  <div class="field full">
+    <label for="f_email">EMAIL ADDRESS</label>
+    <div style="display:flex;gap:8px">
+      <input id="f_email" name="email" type="email" placeholder="name@example.com" required style="flex:1">
+      ${isRegister ? `<button type="button" class="btn outline tiny" id="sendEmailOtp">Send OTP</button>` : ``}
+    </div>
+  </div>
+  ${isRegister ? `
+  <div class="field full">
+    <label for="f_email_otp">EMAIL OTP</label>
+    <div style="display:flex;gap:8px">
+      <input id="f_email_otp" name="emailOtp" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" style="flex:1">
+      <button type="button" class="btn outline tiny" id="verifyEmailOtp">Verify</button>
+    </div>
+  </div>` : ``}
+  <div class="field full"><label for="f_password">PASSWORD</label><input id="f_password" name="password" type="password" placeholder="${isRegister ? 'Min 4 characters' : 'Enter password'}" minlength="4" required></div>
+`;
+
         $("modalFields").innerHTML = fields;
         $("submitModal").textContent = isLogin ? "Log in" : "Create account";
         $("submitModal").style.display = "";
@@ -502,6 +536,52 @@ if (slides.length && dotsWrap) {
     goToSlide((currentSlide + 1) % slides.length);
   }, 3500);
 }
+
+let authOtpState = { emailVerified: false, phoneVerified: false, verifiedEmail: "", verifiedPhone: "" };
+
+async function bindRegisterOtpEvents() {
+  const emailInput = $("f_email"), phoneInput = $("f_phone");
+  emailInput?.addEventListener("input", () => { authOtpState.emailVerified = false; });
+  phoneInput?.addEventListener("input", () => { authOtpState.phoneVerified = false; });
+
+  $("sendEmailOtp")?.addEventListener("click", async () => {
+    const email = emailInput.value.trim();
+    if (!email) return toast("Pehle email daalein.");
+    const res = await callJSONP({ action: "send_otp", channel: "email", target: email });
+    toast(res?.ok ? "Email OTP bhej diya gaya hai." : (res?.error || "Email OTP fail hua."));
+  });
+
+  $("verifyEmailOtp")?.addEventListener("click", async () => {
+    const email = emailInput.value.trim(), otp = $("f_email_otp").value.trim();
+    const res = await callJSONP({ action: "verify_otp", channel: "email", target: email, otp });
+    authOtpState.emailVerified = Boolean(res?.ok);
+    authOtpState.verifiedEmail = res?.ok ? email : "";
+    toast(res?.ok ? "Email verify ho gaya." : (res?.error || "Galat email OTP."));
+  });
+
+  $("sendPhoneOtp")?.addEventListener("click", async () => {
+    const phone = phoneInput.value.trim();
+    if (!/^[0-9]{10}$/.test(phone)) return toast("10-digit mobile number daalein.");
+    const res = await callJSONP({ action: "send_otp", channel: "phone", target: phone });
+    toast(res?.ok ? "Mobile OTP bhej diya gaya hai." : (res?.error || "Mobile OTP fail hua."));
+  });
+
+  $("verifyPhoneOtp")?.addEventListener("click", async () => {
+    const phone = phoneInput.value.trim(), otp = $("f_phone_otp").value.trim();
+    const res = await callJSONP({ action: "verify_otp", channel: "phone", target: phone, otp });
+    authOtpState.phoneVerified = Boolean(res?.ok);
+    authOtpState.verifiedPhone = res?.ok ? phone : "";
+    toast(res?.ok ? "Mobile verify ho gaya." : (res?.error || "Galat mobile OTP."));
+  });
+}
+
+if (!authOtpState.emailVerified || authOtpState.verifiedEmail !== data.email.trim()) {
+  throw new Error("Pehle email OTP verify karein.");
+}
+if (!authOtpState.phoneVerified || authOtpState.verifiedPhone !== data.phone.trim()) {
+  throw new Error("Pehle mobile OTP verify karein.");
+}
+
 
   </script>
 </body>

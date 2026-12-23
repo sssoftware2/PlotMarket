@@ -525,62 +525,6 @@ if (slides.length && dotsWrap) {
   }, 3500);
 }
 
-let authOtpState = { emailVerified: false, phoneVerified: false, verifiedEmail: "", verifiedPhone: "" };
-
-async function bindRegisterOtpEvents() {
-  const emailInput = $("f_email"), phoneInput = $("f_phone");
-  emailInput?.addEventListener("input", () => { authOtpState.emailVerified = false; });
-  phoneInput?.addEventListener("input", () => { authOtpState.phoneVerified = false; });
-
-  $("sendEmailOtp")?.addEventListener("click", async () => {
-    const email = emailInput.value.trim();
-    if (!email) return toast("Pehle email daalein.");
-    const res = await callJSONP({ action: "send_otp", channel: "email", target: email });
-    toast(res?.ok ? "Email OTP bhej diya gaya hai." : (res?.error || "Email OTP fail hua."));
-  });
-
-  $("verifyEmailOtp")?.addEventListener("click", async () => {
-    const email = emailInput.value.trim(), otp = $("f_email_otp").value.trim();
-    const res = await callJSONP({ action: "verify_otp", channel: "email", target: email, otp });
-    authOtpState.emailVerified = Boolean(res?.ok);
-    authOtpState.verifiedEmail = res?.ok ? email : "";
-    toast(res?.ok ? "Email verify ho gaya." : (res?.error || "Galat email OTP."));
-  });
-
-  $("sendPhoneOtp")?.addEventListener("click", async () => {
-    const phone = phoneInput.value.trim();
-    if (!/^[0-9]{10}$/.test(phone)) return toast("10-digit mobile number daalein.");
-    const res = await callJSONP({ action: "send_otp", channel: "phone", target: phone });
-    toast(res?.ok ? "Mobile OTP bhej diya gaya hai." : (res?.error || "Mobile OTP fail hua."));
-  });
-
-  $("verifyPhoneOtp")?.addEventListener("click", async () => {
-    const phone = phoneInput.value.trim(), otp = $("f_phone_otp").value.trim();
-    const res = await callJSONP({ action: "verify_otp", channel: "phone", target: phone, otp });
-    authOtpState.phoneVerified = Boolean(res?.ok);
-    authOtpState.verifiedPhone = res?.ok ? phone : "";
-    toast(res?.ok ? "Mobile verify ho gaya." : (res?.error || "Galat mobile OTP."));
-  });
-}
-
-if (!authOtpState.emailVerified || authOtpState.verifiedEmail !== data.email.trim()) {
-  throw new Error("Pehle email OTP verify karein.");
-}
-if (!authOtpState.phoneVerified || authOtpState.verifiedPhone !== data.phone.trim()) {
-  throw new Error("Pehle mobile OTP verify karein.");
-}
-let authOtpState = {
-  emailVerified: false,
-  phoneVerified: false,
-  verifiedEmail: "",
-  verifiedPhone: "",
-  emailVerifyToken: "",
-  phoneVerifyToken: ""
-};
-authOtpState.emailVerifyToken = res?.verifyToken || "";
-authOtpState.phoneVerifyToken = res?.verifyToken || "";
-emailVerifyToken: authOtpState.emailVerifyToken,
-phoneVerifyToken: authOtpState.phoneVerifyToken
 
 const authOtpState = {
   emailVerified: false,

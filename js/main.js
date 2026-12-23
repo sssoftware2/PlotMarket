@@ -1,6 +1,6 @@
 // Lines 1-5
 import { guardPlotListing, verifySessionWithServer, clearAuthSession } from './auth-guard.js';
-const API_URL = 'YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL';
+const API_URL = 'https://script.google.com/macros/s/AKfycby-4hQYp1jtnwyiD59pqIIKHGFKLb6iF98_U3Vd1Jc_UAAq1Xm8Nc2WgbV46atMGQXv/exec';
 
 // Init ke andar
 verifySessionWithServer(API_URL).catch(() => {});

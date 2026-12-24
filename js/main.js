@@ -89,6 +89,8 @@ async function showApproved() {
   const section = el('section', '', 'max-width:1160px;margin:32px auto;padding:0 16px');
   const grid = el('div', '', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px');
   section.append(el('h2', 'New approved listings', 'margin-bottom:16px'), grid);
+  section.id = 'pm-approved';
+  document.head.append(el('style', 'body:not(:has(.pm-user)) #pm-approved{display:none}'));
   for (const p of out.plots) {
     const card = el('article', '', 'border:1px solid #dce8e1;border-radius:14px;overflow:hidden;background:#fff');
     const id = String(p.image || '').match(/[?&]id=([\w-]+)/);
@@ -109,6 +111,6 @@ async function showApproved() {
   }
   const heading = [...document.querySelectorAll('h2')].find(h => h.textContent.includes('Plots you may like'));
   const anchor = heading?.closest('section');
-  anchor ? anchor.after(section) : document.body.append(section);
+  anchor ? anchor.before(section) : document.body.append(section);
 }
 showApproved().catch(err => console.error(err));

@@ -136,3 +136,30 @@ new MutationObserver(() => {
   if ((window.PMAuth.session()?.token || null) !== shownFor) refresh();
 }).observe(document.body, { childList: true, subtree: true });
 refresh();
+
+// Hero wallpaper slideshow
+(() => {
+  const slides = document.querySelectorAll('#heroSlider .slide');
+  const dotsBox = document.getElementById('sliderDots');
+  if (slides.length < 2) return;
+  let current = 0, timer;
+
+  const dots = [...slides].map((_, i) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.setAttribute('aria-label', 'Photo ' + (i + 1));
+    dot.style.cssText = 'width:10px;height:10px;margin:0 4px;padding:0;border:0;border-radius:50%;cursor:pointer';
+    dot.onclick = () => show(i);
+    dotsBox?.append(dot);
+    return dot;
+  });
+
+  function show(n) {
+    current = n;
+    slides.forEach((s, i) => s.classList.toggle('active', i === n));
+    dots.forEach((d, i) => d.style.background = i === n ? '#fff' : 'rgba(255,255,255,.5)');
+    clearInterval(timer);
+    timer = setInterval(() => show((current + 1) % slides.length), 4000);
+  }
+  show(0);
+})();

@@ -1,4 +1,4 @@
-// PlotMarket: plot submit + approved listing cards. Uses config.js and auth.js.
+// PlotMarket: plot submit + the user's own listing status. Uses config.js and auth.js.
 const API = window.PM_CONFIG.API_URL;
 const TYPES = ['Residential', 'Commercial', 'Agricultural'];
 
@@ -63,7 +63,8 @@ function openForm() {
       });
       const out = await res.json();
       if (!out.ok) throw new Error(out.error);
-      form.replaceWith(el('p', 'Listing submit ho gayi. Admin approval ke baad dikhegi.'));
+      form.replaceWith(el('p', 'Listing submit ho gayi. Status "My listings" mein dekhein.'));
+      refresh();
     } catch (err) {
       msg.textContent = err.message;
       btn.disabled = false;
@@ -83,15 +84,29 @@ document.addEventListener('click', e => {
   openForm();
 }, true);
 
-async function showApproved() {
-  const out = await (await fetch(API + '?action=list')).json();
-  if (!out.ok || !out.plots.length) return;
+// "My listings": visible only to the logged-in user, with approval status.
+let shownFor = null;
+
+async function showMine() {
+  const token = window.PMAuth.session()?.token || null;
+  shownFor = token;
+  const out = token ? await (await fetch(API + '?' + new URLSearchParams({ action: 'myPlots', token }))).json() : null;
+  if (token !== shownFor) return; // logged out or switched while loading
+  document.getElementById('pm-mine')?.remove();
+  if (!out?.ok) return;
+
   const section = el('section', '', 'max-width:1160px;margin:32px auto;padding:0 16px');
+  section.id = 'pm-mine';
   const grid = el('div', '', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px');
-  section.append(el('h2', 'New approved listings', 'margin-bottom:16px'), grid);
-  section.id = 'pm-approved';
-  document.head.append(el('style', 'body:not(:has(.pm-user)) #pm-approved{display:none}'));
+  section.append(el('h2', 'My listings', 'margin-bottom:16px'), grid);
+  if (!out.plots.length) grid.append(el('p', 'Aapne abhi koi plot list nahi kiya hai.'));
+
   for (const p of out.plots) {
+    const status = String(p.status).trim().toLowerCase();
+    const [label, bg, color] =
+      status === 'approved' ? ['✔ Approved', '#e3f1e9', '#14623c'] :
+      status === 'rejected' ? ['✖ Not approved', '#fde8e6', '#a4261d'] :
+      ['⏳ Pending approval', '#fff3d6', '#7a5200'];
     const card = el('article', '', 'border:1px solid #dce8e1;border-radius:14px;overflow:hidden;background:#fff');
     const id = String(p.image || '').match(/[?&]id=([\w-]+)/);
     if (id) {
@@ -102,8 +117,8 @@ async function showApproved() {
     }
     const body = el('div', '', 'padding:16px');
     body.append(
-      el('small', p.type, 'color:#1b7249;font-weight:700'),
-      el('h3', p.title, 'margin:6px 0'),
+      el('span', label, `display:inline-block;padding:6px 12px;border-radius:99px;font-weight:700;background:${bg};color:${color}`),
+      el('h3', p.title, 'margin:10px 0 6px'),
       el('p', `${p.location} · ${p.area} sq.ft.`),
       el('strong', '₹' + Number(p.price).toLocaleString('en-IN')));
     card.append(body);
@@ -113,4 +128,11 @@ async function showApproved() {
   const anchor = heading?.closest('section');
   anchor ? anchor.before(section) : document.body.append(section);
 }
-showApproved().catch(err => console.error(err));
+
+const refresh = () => showMine().catch(err => console.error(err));
+
+// auth.js changes the header on login and logout; reload when the user changes.
+new MutationObserver(() => {
+  if ((window.PMAuth.session()?.token || null) !== shownFor) refresh();
+}).observe(document.body, { childList: true, subtree: true });
+refresh();

@@ -163,3 +163,29 @@ refresh();
   }
   show(0);
 })();
+
+
+// Footer aur "Submit a plot listing" buttons -> login / listing form
+(() => {
+  const clean = n => n.textContent.toLowerCase().replace(/[^a-z ]/g, '').trim();
+
+  document.querySelectorAll('footer a, footer button').forEach(n => {
+    if (clean(n) === 'login coming soon') n.textContent = 'Log in';
+  });
+
+  window.addEventListener('click', e => {
+    const b = e.target.closest('a,button');
+    if (!b || b.closest('.pm-modal,.pm-user')) return;
+    const text = clean(b);
+    const inFooter = !!b.closest('footer');
+    const isList = text === 'submit a plot listing' ||
+      (inFooter && (text === 'submit listing' || text === 'list a plot'));
+    const isLogin = inFooter && (text === 'log in' || text === 'login coming soon');
+    if (!isList && !isLogin) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (isList) openForm(); // login nahi hai to pehle login khulega
+    else if (!window.PMAuth.session()) window.PMAuth.open('login');
+  }, true);
+})();

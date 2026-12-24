@@ -51,11 +51,20 @@ function openForm(plot) {
     ${input('Listing title', 'title', 'required maxlength="120"')}
     <label>Plot type<select name="type">${TYPES.map(t => `<option>${t}</option>`).join('')}</select></label>
     ${input('Location', 'location', 'required')}
-    ${input('Area (sq.ft.)', 'area', 'type="number" required min="1"')}
-    ${input('Expected price (₹)', 'price', 'type="number" required min="1"')}
+    ${input('Area in डिसमिल (decimal)', 'areaDecimal', 'type="number" step="any" min="0.01" required')}
+    ${input('Rate per डिसमिल (₹)', 'ratePerDecimal', 'type="number" step="any" min="1" required')}
+    ${input('Area (sq.ft.), auto', 'area', 'readonly')}
+    ${input('Expected price (₹), auto', 'price', 'readonly')}
     ${input('Road width / access', 'road', 'required')}
     <label>Description<textarea name="description" required rows="3" maxlength="1000"></textarea></label>
-    ${input('Photo ya video, ya dono (3 photos, 1 video max 20 MB)', 'media', 'type="file" required multiple accept="image/*,video/mp4,video/webm,video/quicktime"')}
+    <div class="pm-media" style="display:grid;gap:10px">
+      <div style="display:flex;gap:20px">
+        <label class="pm-radio" style="display:flex;gap:6px"><input type="radio" name="mediaType" value="photo" style="width:auto" checked>Photo</label>
+        <label class="pm-radio" style="display:flex;gap:6px"><input type="radio" name="mediaType" value="video" style="width:auto">Video</label>
+      </div>
+      ${input('Photos (kam se kam 2, jyada se jyada 4)', 'photos', 'type="file" multiple accept="image/*"')}
+      ${input('Video (max 20 MB)', 'video', 'type="file" accept="video/mp4,video/webm,video/quicktime"')}
+    </div>
     <p class="pm-error" role="alert"></p>
     <button type="submit" class="pm-primary">Submit listing</button></form>`;
   document.body.append(d);
@@ -65,13 +74,13 @@ function openForm(plot) {
   const form = d.querySelector('form');
   if (plot) {
     d.querySelector('h2').textContent = 'Edit listing';
-    form.elements.media.closest('label').remove();
-    ['title', 'type', 'location', 'area', 'price', 'road', 'description']
+    d.querySelector('.pm-media').remove();
+    ['title', 'type', 'location', 'areaDecimal', 'ratePerDecimal', 'area', 'price', 'road', 'description']
       .forEach(n => form.elements[n].value = String(plot[n] ?? '').replace(/^'/, ''));
     form.querySelector('[type=submit]').textContent = 'Save changes';
   }
   // Red star on every field; Submit stays off until everything is filled.
-  form.querySelectorAll('label').forEach(label => {
+  form.querySelectorAll('label:not(.pm-radio)').forEach(label => {
     const title = el('span', label.firstChild.textContent);
     title.append(el('span', ' *', 'color:#c62828'));
     label.firstChild.replaceWith(title);
@@ -79,8 +88,22 @@ function openForm(plot) {
   const submit = form.querySelector('[type=submit]');
   const check = () => {
     if (submit.dataset.busy) return;
+    const decimal = Number(form.elements.areaDecimal.value), rate = Number(form.elements.ratePerDecimal.value);
+    if (decimal > 0 && rate > 0) {
+      form.elements.area.value = Math.round(decimal * 435.6 * 100) / 100;
+      form.elements.price.value = Math.round(decimal * rate);
+    }
+    let mediaOk = true;
+    if (!plot) {
+      const video = form.elements.mediaType.value === 'video';
+      form.elements.video.closest('label').hidden = !video;
+      form.elements.photos.closest('label').hidden = video;
+      const count = form.elements.photos.files.length;
+      mediaOk = video ? form.elements.video.files.length === 1 : count >= 2 && count <= 4;
+      form.querySelector('.pm-error').textContent = !video && count && !mediaOk ? '2 se 4 photos ek saath chunein.' : '';
+    }
     const filled = [...form.querySelectorAll('input:not([type=file]), textarea')].every(f => f.value.trim());
-    submit.disabled = !(filled && form.checkValidity() && (plot || form.elements.media.files.length));
+    submit.disabled = !(filled && form.checkValidity() && mediaOk);
     submit.style.cursor = submit.disabled ? 'not-allowed' : 'pointer';
   };
   form.addEventListener('input', check);
@@ -90,12 +113,10 @@ function openForm(plot) {
   form.onsubmit = async e => {
     e.preventDefault();
     const btn = form.querySelector('[type=submit]'), msg = form.querySelector('.pm-error');
-    const picked = [...(form.elements.media?.files || [])];
-    const files = picked.filter(f => f.type.startsWith('image/'));
-    const videos = picked.filter(f => f.type.startsWith('video/'));
-    if (files.length > 3 || videos.length > 1) { msg.textContent = 'Choose up to 3 photos and 1 video.'; return; }
+    const video = !plot && form.elements.mediaType.value === 'video';
+    const files = plot || video ? [] : [...form.elements.photos.files];
+    const videos = video ? [...form.elements.video.files] : [];
     if (videos[0]?.size > 20 * 1024 * 1024) { msg.textContent = 'Video must be 20 MB or smaller.'; return; }
-    if (!plot && !files.length && !videos.length) { msg.textContent = 'Kam se kam 1 photo ya 1 video chunein.'; return; }
     const blank = ['title', 'location', 'road', 'description'].some(n => !form.elements[n].value.trim());
     if (blank) { msg.textContent = 'Saari fields bharna zaroori hai.'; return; }
     btn.disabled = true;
@@ -103,7 +124,9 @@ function openForm(plot) {
     msg.textContent = 'Submitting…';
     try {
       const data = Object.fromEntries(new FormData(form));
-      delete data.media;
+      delete data.photos;
+      delete data.video;
+      delete data.mediaType;
       if (plot) {
         await post({ ...data, kind: 'update', plotId: plot.id });
       } else {
@@ -164,12 +187,21 @@ async function showMine() {
       img.src = `https://drive.google.com/thumbnail?id=${id[1]}&sz=w800`;
       img.alt = p.title;
       card.append(img);
+      const ids = (p.imageUrls || []).map(u => String(u).match(/[?&]id=([\w-]+)/)?.[1]).filter(Boolean);
+      if (ids.length > 1) {
+        let n = 0;
+        const timer = setInterval(() => {
+          if (!img.isConnected) return clearInterval(timer);
+          n = (n + 1) % ids.length;
+          img.src = `https://drive.google.com/thumbnail?id=${ids[n]}&sz=w800`;
+        }, 3000);
+      }
     }
     const body = el('div', '', 'padding:16px');
     body.append(
       el('span', label, `display:inline-block;padding:6px 12px;border-radius:99px;font-weight:700;background:${bg};color:${color}`),
       el('h3', p.title, 'margin:10px 0 6px'),
-      el('p', `${p.location} · ${p.area} sq.ft.`),
+      el('p', `${p.location} · ${p.areaDecimal ? p.areaDecimal + ' डिसमिल · ' : ''}${p.area} sq.ft.`),
       el('strong', '₹' + Number(p.price).toLocaleString('en-IN')));
     const edit = String(p.editStatus || '').toLowerCase();
     if (edit === 'pending' || edit === 'rejected') {

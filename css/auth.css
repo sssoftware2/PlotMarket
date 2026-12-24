@@ -15,3 +15,15 @@
 .pm-user { display:inline-flex; align-items:center; gap:8px; }
 .pm-badge { max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:8px 14px; border-radius:99px; background:#e3f1e9; color:#123b2a; font-weight:700; }
 .pm-user button { padding:8px 12px; border:1px solid #cfded5; border-radius:8px; background:#fff; color:#123b2a; font:inherit; cursor:pointer; }
+/* My listings: chhote cards */
+#pm-mine > div { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)) !important; gap: 14px !important; }
+#pm-mine h2 { font-size: 22px; }
+#pm-mine article { font-size: 13px; border-radius: 10px !important; align-self: start; }
+#pm-mine article img,
+#pm-mine article iframe { height: 110px !important; }
+#pm-mine article > div { padding: 10px !important; }
+#pm-mine article span { padding: 3px 9px !important; font-size: 11px; }
+#pm-mine article h3 { font-size: 15px; margin: 6px 0 2px !important; }
+#pm-mine article p { font-size: 12px; margin: 4px 0; }
+#pm-mine article strong { font-size: 14px; }
+#pm-mine article button { padding: 5px 9px !important; font-size: 12px; }

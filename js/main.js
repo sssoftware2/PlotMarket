@@ -8,7 +8,6 @@ function el(tag, text, css) {
   if (css) n.style.cssText = css;
   return n;
 }
-
 // Resize a photo so it stays under the backend's 800 KB limit.
 async function shrink(file) {
   const img = await createImageBitmap(file);
@@ -42,9 +41,9 @@ function openForm() {
     ${input('Location', 'location', 'required')}
     ${input('Area (sq.ft.)', 'area', 'type="number" required min="1"')}
     ${input('Expected price (₹)', 'price', 'type="number" required min="1"')}
-    ${input('Road width / access', 'road', 'required')}
-    <label>Description<textarea name="description" required rows="3" maxlength="1000"></textarea></label>
-    ${input('Photo ya video, ya dono (3 photos, 1 video max 20 MB)', 'media', 'type="file" required multiple accept="image/*,video/mp4,video/webm,video/quicktime"')}
+    ${input('Road width / access', 'road', '')}
+    <label>Description<textarea name="description" rows="3" maxlength="1000"></textarea></label>
+    ${input('Photos (up to 3) and 1 video (max 20 MB)', 'media', 'type="file" multiple accept="image/*,video/mp4,video/webm,video/quicktime"')}
     <p class="pm-error" role="alert"></p>
     <button type="submit" class="pm-primary">Submit listing</button></form>`;
   document.body.append(d);
@@ -60,9 +59,6 @@ function openForm() {
     const videos = picked.filter(f => f.type.startsWith('video/'));
     if (files.length > 3 || videos.length > 1) { msg.textContent = 'Choose up to 3 photos and 1 video.'; return; }
     if (videos[0]?.size > 20 * 1024 * 1024) { msg.textContent = 'Video must be 20 MB or smaller.'; return; }
-    if (!files.length && !videos.length) { msg.textContent = 'Kam se kam 1 photo ya 1 video chunein.'; return; }
-    const blank = ['title', 'location', 'road', 'description'].some(n => !form.elements[n].value.trim());
-    if (blank) { msg.textContent = 'Saari fields bharna zaroori hai.'; return; }
     btn.disabled = true;
     msg.textContent = 'Submitting…';
     try {

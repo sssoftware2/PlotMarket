@@ -109,6 +109,6 @@ async function showApproved() {
   }
   const heading = [...document.querySelectorAll('h2')].find(h => h.textContent.includes('Plots you may like'));
   const anchor = heading?.closest('section');
-  anchor ? anchor.before(section) : document.body.append(section);
+  anchor ? anchor.after(section) : document.body.append(section);
 }
 showApproved().catch(err => console.error(err));

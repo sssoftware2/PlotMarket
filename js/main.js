@@ -29,7 +29,28 @@ function readFile(file) {
   });
 }
 
-function openForm() {
+async function post(body) {
+  const res = await fetch(API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ ...body, authToken: window.PMAuth.session()?.token })
+  });
+  const out = await res.json();
+  if (!out.ok) throw new Error(out.error);
+}
+
+async function markSold(p) {
+  if (!confirm(`"${p.title}" ko SOLD mark karein? Ye public list se hat jayega.`)) return;
+  try {
+    await post({ kind: 'sold', plotId: p.id });
+    refresh();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// openForm() adds a listing; openForm(plot) edits one.
+function openForm(plot) {
   const s = window.PMAuth.session();
   if (!s) return window.PMAuth.open('login', openForm);
   const input = (label, name, attrs) => `<label>${label}<input name="${name}" ${attrs}></label>`;
@@ -52,6 +73,13 @@ function openForm() {
   d.addEventListener('close', () => d.remove());
 
   const form = d.querySelector('form');
+  if (plot) {
+    d.querySelector('h2').textContent = 'Edit listing';
+    form.elements.media.closest('label').remove();
+    ['title', 'type', 'location', 'area', 'price', 'road', 'description']
+      .forEach(n => form.elements[n].value = String(plot[n] ?? '').replace(/^'/, ''));
+    form.querySelector('[type=submit]').textContent = 'Save changes';
+  }
   // Red star on every field; Submit stays off until everything is filled.
   form.querySelectorAll('label').forEach(label => {
     const title = el('span', label.firstChild.textContent);
@@ -62,7 +90,7 @@ function openForm() {
   const check = () => {
     if (submit.dataset.busy) return;
     const filled = [...form.querySelectorAll('input:not([type=file]), textarea')].every(f => f.value.trim());
-    submit.disabled = !(filled && form.checkValidity() && form.elements.media.files.length);
+    submit.disabled = !(filled && form.checkValidity() && (plot || form.elements.media.files.length));
     submit.style.cursor = submit.disabled ? 'not-allowed' : 'pointer';
   };
   form.addEventListener('input', check);
@@ -72,12 +100,12 @@ function openForm() {
   form.onsubmit = async e => {
     e.preventDefault();
     const btn = form.querySelector('[type=submit]'), msg = form.querySelector('.pm-error');
-    const picked = [...form.elements.media.files];
+    const picked = [...(form.elements.media?.files || [])];
     const files = picked.filter(f => f.type.startsWith('image/'));
     const videos = picked.filter(f => f.type.startsWith('video/'));
     if (files.length > 3 || videos.length > 1) { msg.textContent = 'Choose up to 3 photos and 1 video.'; return; }
     if (videos[0]?.size > 20 * 1024 * 1024) { msg.textContent = 'Video must be 20 MB or smaller.'; return; }
-    if (!files.length && !videos.length) { msg.textContent = 'Kam se kam 1 photo ya 1 video chunein.'; return; }
+    if (!plot && !files.length && !videos.length) { msg.textContent = 'Kam se kam 1 photo ya 1 video chunein.'; return; }
     const blank = ['title', 'location', 'road', 'description'].some(n => !form.elements[n].value.trim());
     if (blank) { msg.textContent = 'Saari fields bharna zaroori hai.'; return; }
     btn.disabled = true;
@@ -86,18 +114,14 @@ function openForm() {
     try {
       const data = Object.fromEntries(new FormData(form));
       delete data.media;
-      const res = await fetch(API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          ...data, kind: 'plot', authToken: window.PMAuth.session()?.token,
+      if (plot) {
+        await post({ ...data, kind: 'update', plotId: plot.id });
+      } else {
+        await post({ ...data, kind: 'plot',
           images: await Promise.all(files.map(shrink)),
-          video: videos[0] ? await readFile(videos[0]) : null
-        })
-      });
-      const out = await res.json();
-      if (!out.ok) throw new Error(out.error);
-      form.replaceWith(el('p', 'Listing submit ho gayi. Status "My listings" mein dekhein.'));
+          video: videos[0] ? await readFile(videos[0]) : null });
+      }
+      form.replaceWith(el('p', plot ? 'Changes save ho gaye. Admin approval ke liye Pending hai.' : 'Listing submit ho gayi. Status "My listings" mein dekhein.'));
       refresh();
     } catch (err) {
       msg.textContent = err.message;
@@ -139,6 +163,7 @@ async function showMine() {
   for (const p of out.plots) {
     const status = String(p.status).trim().toLowerCase();
     const [label, bg, color] =
+      status === 'sold' ? ['SOLD', '#b3261e', '#fff'] :
       status === 'approved' ? ['✔ Approved', '#e3f1e9', '#14623c'] :
       status === 'rejected' ? ['✖ Not approved', '#fde8e6', '#a4261d'] :
       ['⏳ Pending approval', '#fff3d6', '#7a5200'];
@@ -156,6 +181,18 @@ async function showMine() {
       el('h3', p.title, 'margin:10px 0 6px'),
       el('p', `${p.location} · ${p.area} sq.ft.`),
       el('strong', '₹' + Number(p.price).toLocaleString('en-IN')));
+    if (status !== 'sold') {
+      const actions = el('div', '', 'display:flex;gap:8px;margin-top:12px');
+      const button = (text, run) => {
+        const b = el('button', text, 'padding:8px 14px;border:1px solid #1b7249;border-radius:8px;background:#fff;color:#1b7249;font-weight:700;cursor:pointer');
+        b.type = 'button';
+        b.onclick = run;
+        actions.append(b);
+      };
+      button('Edit', () => openForm(p));
+      if (status === 'approved') button('Mark as sold', () => markSold(p));
+      body.append(actions);
+    }
     card.append(body);
     if (String(p.videoUrl).startsWith('https://drive.google.com/file/d/')) {
       const video = el('iframe', '', 'width:100%;height:180px;border:0;display:block');

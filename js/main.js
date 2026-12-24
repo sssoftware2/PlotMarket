@@ -52,6 +52,23 @@ function openForm() {
   d.addEventListener('close', () => d.remove());
 
   const form = d.querySelector('form');
+  // Red star on every field; Submit stays off until everything is filled.
+  form.querySelectorAll('label').forEach(label => {
+    const title = el('span', label.firstChild.textContent);
+    title.append(el('span', ' *', 'color:#c62828'));
+    label.firstChild.replaceWith(title);
+  });
+  const submit = form.querySelector('[type=submit]');
+  const check = () => {
+    if (submit.dataset.busy) return;
+    const filled = [...form.querySelectorAll('input:not([type=file]), textarea')].every(f => f.value.trim());
+    submit.disabled = !(filled && form.checkValidity() && form.elements.media.files.length);
+    submit.style.cursor = submit.disabled ? 'not-allowed' : 'pointer';
+  };
+  form.addEventListener('input', check);
+  form.addEventListener('change', check);
+  check();
+
   form.onsubmit = async e => {
     e.preventDefault();
     const btn = form.querySelector('[type=submit]'), msg = form.querySelector('.pm-error');
@@ -64,6 +81,7 @@ function openForm() {
     const blank = ['title', 'location', 'road', 'description'].some(n => !form.elements[n].value.trim());
     if (blank) { msg.textContent = 'Saari fields bharna zaroori hai.'; return; }
     btn.disabled = true;
+    btn.dataset.busy = '1';
     msg.textContent = 'Submitting…';
     try {
       const data = Object.fromEntries(new FormData(form));
@@ -83,6 +101,7 @@ function openForm() {
       refresh();
     } catch (err) {
       msg.textContent = err.message;
+      delete btn.dataset.busy;
       btn.disabled = false;
     }
   };

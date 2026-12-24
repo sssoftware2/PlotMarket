@@ -20,15 +20,6 @@ async function shrink(file) {
   return { name: file.name.replace(/\.\w+$/, '') + '.jpg', data: c.toDataURL('image/jpeg', 0.75) };
 }
 
-function readFile(file) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve({ name: file.name, data: r.result });
-    r.onerror = () => reject(new Error('File read nahi ho payi.'));
-    r.readAsDataURL(file);
-  });
-}
-
 async function post(body) {
   const res = await fetch(API, {
     method: 'POST',
@@ -57,13 +48,9 @@ function openForm(plot) {
     ${input('Expected price (₹), auto', 'price', 'readonly')}
     ${input('Road width / access', 'road', 'required')}
     <label>Description<textarea name="description" required rows="3" maxlength="1000"></textarea></label>
-    <div class="pm-media" style="display:grid;gap:10px">
-      <div style="display:flex;gap:20px">
-        <label class="pm-radio" style="display:flex;gap:6px"><input type="radio" name="mediaType" value="photo" style="width:auto" checked>Photo</label>
-        <label class="pm-radio" style="display:flex;gap:6px"><input type="radio" name="mediaType" value="video" style="width:auto">Video</label>
-      </div>
-      ${input('Photos (kam se kam 2, jyada se jyada 4)', 'photos', 'type="file" multiple accept="image/*"')}
-      ${input('Video (max 20 MB)', 'video', 'type="file" accept="video/mp4,video/webm,video/quicktime"')}
+    ${input('Instagram / Facebook link (optional)', 'socialUrl', 'type="url" placeholder="https://www.instagram.com/…" pattern="https://(www\\.|m\\.|web\\.)?(instagram\\.com|facebook\\.com|fb\\.watch|fb\\.com)/.*"')}
+    <div class="pm-media">
+      ${input('Photos (kam se kam 2, jyada se jyada 4)', 'photos', 'type="file" required multiple accept="image/*"')}
     </div>
     <p class="pm-error" role="alert"></p>
     <button type="submit" class="pm-primary">Submit listing</button></form>`;
@@ -75,12 +62,13 @@ function openForm(plot) {
   if (plot) {
     d.querySelector('h2').textContent = 'Edit listing';
     d.querySelector('.pm-media').remove();
-    ['title', 'type', 'location', 'areaDecimal', 'ratePerDecimal', 'area', 'price', 'road', 'description']
+    ['title', 'type', 'location', 'areaDecimal', 'ratePerDecimal', 'area', 'price', 'road', 'description', 'socialUrl']
       .forEach(n => form.elements[n].value = String(plot[n] ?? '').replace(/^'/, ''));
     form.querySelector('[type=submit]').textContent = 'Save changes';
   }
   // Red star on every field; Submit stays off until everything is filled.
-  form.querySelectorAll('label:not(.pm-radio)').forEach(label => {
+  form.querySelectorAll('label').forEach(label => {
+    if (label.querySelector('[name=socialUrl]')) return;
     const title = el('span', label.firstChild.textContent);
     title.append(el('span', ' *', 'color:#c62828'));
     label.firstChild.replaceWith(title);
@@ -93,16 +81,13 @@ function openForm(plot) {
       form.elements.area.value = Math.round(decimal * 435.6 * 100) / 100;
       form.elements.price.value = Math.round(decimal * rate);
     }
-    let mediaOk = true;
-    if (!plot) {
-      const video = form.elements.mediaType.value === 'video';
-      form.elements.video.closest('label').hidden = !video;
-      form.elements.photos.closest('label').hidden = video;
-      const count = form.elements.photos.files.length;
-      mediaOk = video ? form.elements.video.files.length === 1 : count >= 2 && count <= 4;
-      form.querySelector('.pm-error').textContent = !video && count && !mediaOk ? '2 se 4 photos ek saath chunein.' : '';
-    }
-    const filled = [...form.querySelectorAll('input:not([type=file]), textarea')].every(f => f.value.trim());
+    const count = form.elements.photos?.files.length || 0;
+    const mediaOk = !!plot || (count >= 2 && count <= 4);
+    const link = form.elements.socialUrl;
+    form.querySelector('.pm-error').textContent =
+      !plot && count && !mediaOk ? '2 se 4 photos ek saath chunein.' :
+      link.value && !link.checkValidity() ? 'Instagram ya Facebook ka poora link (https://…) paste karein.' : '';
+    const filled = [...form.querySelectorAll('input:not([type=file]):not([name=socialUrl]), textarea')].every(f => f.value.trim());
     submit.disabled = !(filled && form.checkValidity() && mediaOk);
     submit.style.cursor = submit.disabled ? 'not-allowed' : 'pointer';
   };
@@ -113,10 +98,7 @@ function openForm(plot) {
   form.onsubmit = async e => {
     e.preventDefault();
     const btn = form.querySelector('[type=submit]'), msg = form.querySelector('.pm-error');
-    const video = !plot && form.elements.mediaType.value === 'video';
-    const files = plot || video ? [] : [...form.elements.photos.files];
-    const videos = video ? [...form.elements.video.files] : [];
-    if (videos[0]?.size > 20 * 1024 * 1024) { msg.textContent = 'Video must be 20 MB or smaller.'; return; }
+    const files = plot ? [] : [...form.elements.photos.files];
     const blank = ['title', 'location', 'road', 'description'].some(n => !form.elements[n].value.trim());
     if (blank) { msg.textContent = 'Saari fields bharna zaroori hai.'; return; }
     btn.disabled = true;
@@ -125,14 +107,11 @@ function openForm(plot) {
     try {
       const data = Object.fromEntries(new FormData(form));
       delete data.photos;
-      delete data.video;
-      delete data.mediaType;
       if (plot) {
         await post({ ...data, kind: 'update', plotId: plot.id });
       } else {
         await post({ ...data, kind: 'plot',
-          images: await Promise.all(files.map(shrink)),
-          video: videos[0] ? await readFile(videos[0]) : null });
+          images: await Promise.all(files.map(shrink)) });
       }
       form.replaceWith(el('p', plot ? 'Edit request bhej di gayi. Admin approval ke baad changes dikhenge.' : 'Listing submit ho gayi. Status "My listings" mein dekhein.'));
       refresh();
@@ -223,6 +202,14 @@ async function showMine() {
       sold.disabled = true;
       actions.append(sold);
       body.append(actions);
+    }
+    if (/^https:\/\//i.test(p.socialUrl || '')) {
+      const a = el('a', /instagram/i.test(p.socialUrl) ? 'Instagram par dekhein ↗' : 'Facebook par dekhein ↗',
+        'display:block;margin-top:8px;color:#1b7249;font-weight:700');
+      a.href = p.socialUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      body.append(a);
     }
     card.append(body);
     if (String(p.videoUrl).startsWith('https://drive.google.com/file/d/')) {

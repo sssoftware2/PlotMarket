@@ -36,6 +36,19 @@ window.PMAuth = (() => {
     document.body.append(d);
     d.querySelector('.pm-close').onclick = () => d.close();
     d.addEventListener('close', () => d.remove());
+
+    // Plot submit hone par login token apne aap jodta hai
+const realFetch = window.fetch;
+window.fetch = (url, options) => {
+  try {
+    const data = JSON.parse(options.body);
+    if (data.kind === 'plot') {
+      data.authToken = PMAuth.session()?.token;
+      options = { ...options, body: JSON.stringify(data) };
+    }
+  } catch {}
+  return realFetch(url, options);
+};
     const show = t => {
       d.querySelectorAll('[data-form]').forEach(f => f.hidden = f.dataset.form !== t);
       d.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t));

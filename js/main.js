@@ -8,7 +8,6 @@ function el(tag, text, css) {
   if (css) n.style.cssText = css;
   return n;
 }
-
 // Resize a photo so it stays under the backend's 800 KB limit.
 async function shrink(file) {
   const img = await createImageBitmap(file);

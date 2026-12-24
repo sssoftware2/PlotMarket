@@ -121,7 +121,7 @@ function openForm(plot) {
           images: await Promise.all(files.map(shrink)),
           video: videos[0] ? await readFile(videos[0]) : null });
       }
-      form.replaceWith(el('p', plot ? 'Changes save ho gaye. Admin approval ke liye Pending hai.' : 'Listing submit ho gayi. Status "My listings" mein dekhein.'));
+      form.replaceWith(el('p', plot ? 'Edit request bhej di gayi. Admin approval ke baad changes dikhenge.' : 'Listing submit ho gayi. Status "My listings" mein dekhein.'));
       refresh();
     } catch (err) {
       msg.textContent = err.message;
@@ -181,6 +181,11 @@ async function showMine() {
       el('h3', p.title, 'margin:10px 0 6px'),
       el('p', `${p.location} · ${p.area} sq.ft.`),
       el('strong', '₹' + Number(p.price).toLocaleString('en-IN')));
+    const edit = String(p.editStatus || '').toLowerCase();
+    if (edit === 'pending' || edit === 'rejected') {
+      body.append(el('p', edit === 'pending' ? '⏳ Edit request pending hai' : '✖ Edit request reject ho gayi',
+        'margin:10px 0 0;font-size:13px;font-weight:700;color:' + (edit === 'pending' ? '#7a5200' : '#a4261d')));
+    }
     if (status !== 'sold') {
       const actions = el('div', '', 'display:flex;gap:8px;margin-top:12px');
       const button = (text, run) => {

@@ -1,0 +1,1 @@
+window.PM_CONFIG = { API_URL: 'PASTE_YOUR_WEB_APP_URL_ENDING_IN_/exec' };

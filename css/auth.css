@@ -1,0 +1,17 @@
+.pm-modal { margin:auto; width:min(420px, 92vw); max-height:90vh; box-sizing:border-box; padding:28px; border:0; border-radius:16px; background:#fff; color:#17251d; font:inherit; }
+.pm-modal::backdrop { background:rgba(18,59,42,.6); }
+.pm-modal h2 { margin:0 0 16px; }
+.pm-modal form { display:grid; gap:12px; }
+.pm-modal [hidden], .pm-hidden { display:none !important; }
+.pm-modal label { display:grid; gap:6px; font-size:14px; font-weight:600; }
+.pm-modal input, .pm-modal select { box-sizing:border-box; width:100%; padding:11px 12px; border:1px solid #cfded5; border-radius:8px; background:#fff; color:inherit; font:inherit; font-weight:400; }
+.pm-tabs { display:flex; margin:12px 0 20px; border-bottom:1px solid #dce8e1; }
+.pm-tabs button { flex:1; padding:10px; border:0; border-bottom:3px solid transparent; background:none; color:#566a5e; font:inherit; font-weight:700; cursor:pointer; }
+.pm-tabs button[aria-pressed="true"] { color:#1b7249; border-color:#1b7249; }
+.pm-primary { padding:13px; border:0; border-radius:9px; background:#1b7249; color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+.pm-primary:disabled { opacity:.6; cursor:wait; }
+.pm-close { float:right; border:0; background:none; font-size:24px; cursor:pointer; color:#566a5e; }
+.pm-error { margin:0; color:#a4261d; font-size:14px; }
+.pm-user { display:inline-flex; align-items:center; gap:8px; }
+.pm-badge { max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:8px 14px; border-radius:99px; background:#e3f1e9; color:#123b2a; font-weight:700; }
+.pm-user button { padding:8px 12px; border:1px solid #cfded5; border-radius:8px; background:#fff; color:#123b2a; font:inherit; cursor:pointer; }

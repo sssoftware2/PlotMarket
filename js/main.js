@@ -39,16 +39,6 @@ async function post(body) {
   if (!out.ok) throw new Error(out.error);
 }
 
-async function markSold(p) {
-  if (!confirm(`"${p.title}" ko SOLD mark karein? Ye public list se hat jayega.`)) return;
-  try {
-    await post({ kind: 'sold', plotId: p.id });
-    refresh();
-  } catch (err) {
-    alert(err.message);
-  }
-}
-
 // openForm() adds a listing; openForm(plot) edits one.
 function openForm(plot) {
   const s = window.PMAuth.session();
@@ -195,7 +185,11 @@ async function showMine() {
         actions.append(b);
       };
       button('Edit', () => openForm(p));
-      if (status === 'approved') button('Mark as sold', () => markSold(p));
+      // Visible but locked: only the admin can mark a plot sold, in the sheet.
+      const sold = el('button', 'Mark as sold', 'padding:8px 14px;border:1px solid #999;border-radius:8px;background:#eee;color:#555;font-weight:700;filter:blur(1.5px);opacity:.6;cursor:not-allowed');
+      sold.type = 'button';
+      sold.disabled = true;
+      actions.append(sold);
       body.append(actions);
     }
     card.append(body);

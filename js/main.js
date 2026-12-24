@@ -28,6 +28,7 @@ async function post(body) {
   });
   const out = await res.json();
   if (!out.ok) throw new Error(out.error);
+  return out;
 }
 
 // openForm() adds a listing; openForm(plot) edits one.
@@ -110,10 +111,22 @@ function openForm(plot) {
       if (plot) {
         await post({ ...data, kind: 'update', plotId: plot.id });
       } else {
-        await post({ ...data, kind: 'plot',
+        var saved = await post({ ...data, kind: 'plot',
           images: await Promise.all(files.map(shrink)) });
       }
       form.replaceWith(el('p', plot ? 'Edit request bhej di gayi. Admin approval ke baad changes dikhenge.' : 'Listing submit ho gayi. Status "My listings" mein dekhein.'));
+      if (saved?.trackingId) {
+        const box = el('div', '', 'margin-top:12px;padding:14px;border:2px dashed #1b7249;border-radius:10px;text-align:center');
+        const copy = el('button', 'Copy ID', 'padding:8px 16px;border:1px solid #1b7249;border-radius:8px;background:#fff;color:#1b7249;font-weight:700;cursor:pointer');
+        copy.type = 'button';
+        copy.onclick = () => navigator.clipboard.writeText(saved.trackingId).then(() => copy.textContent = 'Copied ✔');
+        box.append(
+          el('div', 'Aapka Plot ID'),
+          el('strong', saved.trackingId, 'display:block;margin:6px 0 10px;font-size:26px;letter-spacing:2px'),
+          copy,
+          el('p', 'Ise note kar lein. Status janne ke liye PlotMarket customer care ko ye ID batayein.', 'margin:10px 0 0;font-size:13px'));
+        d.append(box);
+      }
       refresh();
     } catch (err) {
       msg.textContent = err.message;
@@ -180,6 +193,7 @@ async function showMine() {
     body.append(
       el('span', label, `display:inline-block;padding:6px 12px;border-radius:99px;font-weight:700;background:${bg};color:${color}`),
       el('h3', p.title, 'margin:10px 0 6px'),
+      el('p', p.trackingId ? 'Plot ID: ' + p.trackingId : '', 'font-weight:700;user-select:all'),
       el('p', `${p.location} · ${p.areaDecimal ? p.areaDecimal + ' डिसमिल · ' : ''}${p.area} sq.ft.`),
       el('strong', '₹' + Number(p.price).toLocaleString('en-IN')));
     const edit = String(p.editStatus || '').toLowerCase();

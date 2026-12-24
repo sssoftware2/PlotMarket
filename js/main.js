@@ -20,6 +20,15 @@ async function shrink(file) {
   return { name: file.name.replace(/\.\w+$/, '') + '.jpg', data: c.toDataURL('image/jpeg', 0.75) };
 }
 
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve({ name: file.name, data: r.result });
+    r.onerror = () => reject(new Error('File read nahi ho payi.'));
+    r.readAsDataURL(file);
+  });
+}
+
 function openForm() {
   const s = window.PMAuth.session();
   if (!s) return window.PMAuth.open('login', openForm);
@@ -35,7 +44,7 @@ function openForm() {
     ${input('Expected price (₹)', 'price', 'type="number" required min="1"')}
     ${input('Road width / access', 'road', '')}
     <label>Description<textarea name="description" rows="3" maxlength="1000"></textarea></label>
-    ${input('Plot photos (up to 3)', 'photos', 'type="file" multiple accept="image/jpeg,image/png,image/webp"')}
+    ${input('Photos (up to 3) and 1 video (max 20 MB)', 'media', 'type="file" multiple accept="image/*,video/mp4,video/webm,video/quicktime"')}
     <p class="pm-error" role="alert"></p>
     <button type="submit" class="pm-primary">Submit listing</button></form>`;
   document.body.append(d);
@@ -46,19 +55,23 @@ function openForm() {
   form.onsubmit = async e => {
     e.preventDefault();
     const btn = form.querySelector('[type=submit]'), msg = form.querySelector('.pm-error');
-    const files = [...form.elements.photos.files];
-    if (files.length > 3) { msg.textContent = 'Sirf 3 photos chunein.'; return; }
+    const picked = [...form.elements.media.files];
+    const files = picked.filter(f => f.type.startsWith('image/'));
+    const videos = picked.filter(f => f.type.startsWith('video/'));
+    if (files.length > 3 || videos.length > 1) { msg.textContent = 'Choose up to 3 photos and 1 video.'; return; }
+    if (videos[0]?.size > 20 * 1024 * 1024) { msg.textContent = 'Video must be 20 MB or smaller.'; return; }
     btn.disabled = true;
     msg.textContent = 'Submitting…';
     try {
       const data = Object.fromEntries(new FormData(form));
-      delete data.photos;
+      delete data.media;
       const res = await fetch(API, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           ...data, kind: 'plot', authToken: window.PMAuth.session()?.token,
-          images: await Promise.all(files.map(shrink))
+          images: await Promise.all(files.map(shrink)),
+          video: videos[0] ? await readFile(videos[0]) : null
         })
       });
       const out = await res.json();
@@ -122,6 +135,13 @@ async function showMine() {
       el('p', `${p.location} · ${p.area} sq.ft.`),
       el('strong', '₹' + Number(p.price).toLocaleString('en-IN')));
     card.append(body);
+    if (String(p.videoUrl).startsWith('https://drive.google.com/file/d/')) {
+      const video = el('iframe', '', 'width:100%;height:180px;border:0;display:block');
+      video.src = p.videoUrl;
+      video.title = 'Plot video';
+      video.allowFullscreen = true;
+      card.append(video);
+    }
     grid.append(card);
   }
   const heading = [...document.querySelectorAll('h2')].find(h => h.textContent.includes('Plots you may like'));
@@ -143,17 +163,15 @@ refresh();
   const dotsBox = document.getElementById('sliderDots');
   if (slides.length < 2) return;
   let current = 0, timer;
-
+  dotsBox?.replaceChildren();
   const dots = [...slides].map((_, i) => {
-    const dot = document.createElement('button');
+    const dot = el('button', '', 'width:10px;height:10px;margin:0 4px;padding:0;border:0;border-radius:50%;cursor:pointer');
     dot.type = 'button';
     dot.setAttribute('aria-label', 'Photo ' + (i + 1));
-    dot.style.cssText = 'width:10px;height:10px;margin:0 4px;padding:0;border:0;border-radius:50%;cursor:pointer';
     dot.onclick = () => show(i);
     dotsBox?.append(dot);
     return dot;
   });
-
   function show(n) {
     current = n;
     slides.forEach((s, i) => s.classList.toggle('active', i === n));
@@ -164,28 +182,23 @@ refresh();
   show(0);
 })();
 
-
-// Footer aur "Submit a plot listing" buttons -> login / listing form
+// Footer and "Submit a plot listing" buttons -> login / listing form
 (() => {
   const clean = n => n.textContent.toLowerCase().replace(/[^a-z ]/g, '').trim();
-
   document.querySelectorAll('footer a, footer button').forEach(n => {
     if (clean(n) === 'login coming soon') n.textContent = 'Log in';
   });
-
   window.addEventListener('click', e => {
     const b = e.target.closest('a,button');
     if (!b || b.closest('.pm-modal,.pm-user')) return;
     const text = clean(b);
     const inFooter = !!b.closest('footer');
-    const isList = text === 'submit a plot listing' ||
-      (inFooter && (text === 'submit listing' || text === 'list a plot'));
-    const isLogin = inFooter && (text === 'log in' || text === 'login coming soon');
+    const isList = text === 'submit a plot listing' || (inFooter && (text === 'submit listing' || text === 'list a plot'));
+    const isLogin = inFooter && text === 'log in';
     if (!isList && !isLogin) return;
-
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (isList) openForm(); // login nahi hai to pehle login khulega
+    if (isList) openForm();
     else if (!window.PMAuth.session()) window.PMAuth.open('login');
   }, true);
 })();

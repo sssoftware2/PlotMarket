@@ -31,6 +31,57 @@ async function post(body) {
   return out;
 }
 
+const FEE_LABEL = '₹100';
+
+function loadCheckout() {
+  if (window.Razorpay) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = el('script');
+    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    s.onload = resolve;
+    s.onerror = () => { s.remove(); reject(new Error('Payment page load nahi hua.')); };
+    document.head.append(s);
+  });
+}
+
+// Call only when no <dialog> is open, or the payment window stays hidden behind it.
+async function payFlow(plotId, trackingId) {
+  try {
+    const order = await post({ kind: 'payListing', plotId });
+    if (!order.paid) {
+      await loadCheckout();
+      const user = window.PMAuth.session()?.user;
+      const result = await new Promise((resolve, reject) => {
+        new window.Razorpay({
+          key: order.keyId, order_id: order.orderId, amount: order.amount, currency: 'INR',
+          name: 'PlotMarket', description: 'Listing fee ' + trackingId,
+          prefill: { name: user?.name, email: user?.email },
+          handler: resolve,
+          modal: { ondismiss: () => reject(new Error('Payment poora nahi hua.')) }
+        }).open();
+      });
+      await post({ kind: 'verifyPayment', plotId, paymentId: result.razorpay_payment_id, signature: result.razorpay_signature });
+    }
+    notice(trackingId, 'Payment mil gaya. Listing admin approval ke liye Pending hai.');
+  } catch (err) {
+    notice(trackingId, err.message + ' Listing save hai. My listings mein "Pay ' + FEE_LABEL + '" dabayein.');
+  }
+  refresh();
+}
+
+function notice(trackingId, text) {
+  const d = el('dialog', '', 'width:min(420px,92vw);text-align:center');
+  d.className = 'pm-modal';
+  const close = el('button', '×');
+  close.type = 'button';
+  close.className = 'pm-close';
+  close.onclick = () => d.close();
+  d.append(close, el('p', 'Aapka Plot ID'), el('strong', trackingId, 'display:block;font-size:26px;letter-spacing:2px;user-select:all'), el('p', text));
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d);
+  d.showModal();
+}
+
 // openForm() adds a listing; openForm(plot) edits one.
 function openForm(plot) {
   const s = window.PMAuth.session();
@@ -60,6 +111,7 @@ function openForm(plot) {
   d.addEventListener('close', () => d.remove());
 
   const form = d.querySelector('form');
+  if (!plot) form.querySelector('[type=submit]').textContent = 'Submit & pay ' + FEE_LABEL;
   if (plot) {
     d.querySelector('h2').textContent = 'Edit listing';
     d.querySelector('.pm-media').remove();
@@ -113,6 +165,11 @@ function openForm(plot) {
       } else {
         var saved = await post({ ...data, kind: 'plot',
           images: await Promise.all(files.map(shrink)) });
+      }
+      if (!plot) {
+        d.close();
+        payFlow(saved.id, saved.trackingId);
+        return;
       }
       form.replaceWith(el('p', plot ? 'Edit request bhej di gayi. Admin approval ke baad changes dikhenge.' : 'Listing submit ho gayi. Status "My listings" mein dekhein.'));
       if (saved?.trackingId) {
@@ -169,6 +226,7 @@ async function showMine() {
     const status = String(p.status).trim().toLowerCase();
     const [label, bg, color] =
       status === 'sold' ? ['SOLD', '#b3261e', '#fff'] :
+      status === 'payment pending' ? ['₹ Payment pending', '#fde8e6', '#a4261d'] :
       status === 'approved' ? ['✔ Approved', '#e3f1e9', '#14623c'] :
       status === 'rejected' ? ['✖ Not approved', '#fde8e6', '#a4261d'] :
       ['⏳ Pending approval', '#fff3d6', '#7a5200'];
@@ -209,6 +267,7 @@ async function showMine() {
         b.onclick = run;
         actions.append(b);
       };
+      if (status === 'payment pending') button('Pay ' + FEE_LABEL, () => payFlow(p.id, p.trackingId));
       button('Edit', () => openForm(p));
       // Visible but locked: only the admin can mark a plot sold, in the sheet.
       const sold = el('button', 'Mark as sold', 'padding:8px 14px;border:1px solid #999;border-radius:8px;background:#eee;color:#555;font-weight:700;filter:blur(1.5px);opacity:.6;cursor:not-allowed');
@@ -297,7 +356,31 @@ refresh();
 // Public "Details" popup with every listing field and a photo slideshow
 (() => {
   let plots = [];
-  fetch(API + '?action=list').then(r => r.json()).then(out => plots = out.plots || []).catch(err => console.error(err));
+  fetch(API + '?action=list').then(r => r.json()).then(out => {
+    plots = out.plots || [];
+    if (out.ok) showOnlyDatabasePlots();
+  }).catch(err => console.error(err));
+
+  // Hides the demo cards that are not in the database, also after a filter or search redraws the list.
+  function showOnlyDatabasePlots() {
+    const grid = document.getElementById('listingGrid');
+    if (!grid) return;
+    const apply = () => {
+      let visible = 0;
+      [...grid.children].forEach(card => {
+        const text = card.textContent;
+        const real = plots.some(p => text.includes(clean(p.title)) && text.includes(clean(p.location)));
+        card.style.display = real ? '' : 'none';
+        if (real) visible++;
+      });
+      const line = document.getElementById('resultLine');
+      if (line) line.textContent = `Showing ${visible} listings`;
+    };
+    new MutationObserver(apply).observe(grid, { childList: true });
+    apply();
+  }
+  const sub = document.querySelector('#plots .sub');
+  if (sub) sub.textContent = 'Browse listings or use the filters to narrow your search.';
 
   const clean = v => String(v ?? '').replace(/^'/, '');
   const rupees = v => '₹' + Number(v).toLocaleString('en-IN');

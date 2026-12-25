@@ -302,6 +302,41 @@ refresh();
   const clean = v => String(v ?? '').replace(/^'/, '');
   const rupees = v => '₹' + Number(v).toLocaleString('en-IN');
 
+  function buy(p) {
+    const user = window.PMAuth.session()?.user;
+    const d = el('dialog');
+    d.className = 'pm-modal';
+    d.innerHTML = `<button type="button" class="pm-close" aria-label="Close">×</button>
+      <h2>Buy this plot</h2><p></p><form>
+      <label>Your name *<input name="name" required maxlength="80" autocomplete="name"></label>
+      <label>Mobile number *<input name="phone" type="tel" required autocomplete="tel"></label>
+      <label>Email<input name="email" type="email" autocomplete="email"></label>
+      <label>Message<input name="message" maxlength="500"></label>
+      <p class="pm-error" role="alert"></p>
+      <button type="submit" class="pm-primary">Send buy request</button></form>`;
+    d.querySelector('p').textContent = `${clean(p.title)} · ${p.trackingId || ''} · ${rupees(p.price)}`;
+    const form = d.querySelector('form');
+    form.elements.name.value = user?.name || '';
+    form.elements.email.value = user?.email || '';
+    d.querySelector('.pm-close').onclick = () => d.close();
+    d.addEventListener('close', () => d.remove());
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const send = form.querySelector('[type=submit]'), msg = form.querySelector('.pm-error');
+      send.disabled = true;
+      msg.textContent = 'Sending…';
+      try {
+        await post({ ...Object.fromEntries(new FormData(form)), kind: 'buy', plotId: p.id });
+        form.replaceWith(el('p', 'Request received. PlotMarket customer care will contact you.'));
+      } catch (err) {
+        msg.textContent = err.message;
+        send.disabled = false;
+      }
+    };
+    document.body.append(d);
+    d.showModal();
+  }
+
   function show(p) {
     const d = el('dialog', '', 'width:min(720px,94vw)');
     d.className = 'pm-modal';
@@ -367,6 +402,11 @@ refresh();
     add('Road width / access', p.road);
     add('Description', p.description, true);
     d.append(grid);
+    const buyButton = el('button', 'Buy this plot', 'width:100%;margin-top:16px');
+    buyButton.type = 'button';
+    buyButton.className = 'pm-primary';
+    buyButton.onclick = () => buy(p);
+    d.append(buyButton);
 
     if (/^https:\/\//i.test(p.socialUrl || '')) {
       const a = el('a', /instagram/i.test(p.socialUrl) ? 'Instagram par dekhein ↗' : 'Facebook par dekhein ↗', 'display:block;margin-top:14px;color:#1b7249;font-weight:700');

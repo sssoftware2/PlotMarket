@@ -357,6 +357,7 @@ refresh();
       box.append(el('small', label, 'display:block;color:#566a5e'), el('strong', clean(value), 'white-space:pre-wrap;overflow-wrap:anywhere'));
       grid.append(box);
     };
+    add('Plot ID', p.trackingId);
     add('Plot type', p.type);
     add('Location', p.location);
     add('Area (डिसमिल)', p.areaDecimal);

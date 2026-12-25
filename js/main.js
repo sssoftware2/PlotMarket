@@ -337,20 +337,77 @@ refresh();
     d.showModal();
   }
 
+  function visit(p) {
+    const day = offset => new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const d = el('dialog', '', 'width:min(420px,92vw)');
+    d.className = 'pm-modal';
+    d.innerHTML = `<button type="button" class="pm-close" aria-label="Close">×</button>
+      <h2>Visit plot</h2><p></p><form>
+      <label>Visit date *<input name="date" type="date" required min="${day(1)}" max="${day(14)}"></label>
+      <label>Available slot *<select name="slot" required disabled><option value="">Pehle date chunein</option></select></label>
+      <label>Your name *<input name="name" required maxlength="80" autocomplete="name"></label>
+      <label>Mobile number *<input name="phone" type="tel" required autocomplete="tel"></label>
+      <p class="pm-error" role="alert"></p>
+      <button type="submit" class="pm-primary">Confirm visit</button></form>`;
+    d.querySelector('p').textContent = `${clean(p.title)} · ${p.trackingId || ''}`;
+    const form = d.querySelector('form'), slot = form.elements.slot, date = form.elements.date;
+    const msg = form.querySelector('.pm-error');
+    form.elements.name.value = window.PMAuth.session()?.user.name || '';
+    d.querySelector('.pm-close').onclick = () => d.close();
+    d.addEventListener('close', () => d.remove());
+
+    async function loadSlots() {
+      const chosen = date.value;
+      slot.disabled = true;
+      slot.replaceChildren(new Option('Loading…', ''));
+      msg.textContent = '';
+      try {
+        const out = await (await fetch(API + '?' + new URLSearchParams({ action: 'slots', plotId: p.id, date: chosen }))).json();
+        if (chosen !== date.value) return; // date changed while loading
+        if (!out.ok) throw new Error(out.error);
+        slot.replaceChildren(new Option(out.slots.length ? 'Slot chunein' : 'Is din koi slot khaali nahi', ''), ...out.slots.map(s => new Option(s, s)));
+        slot.disabled = !out.slots.length;
+      } catch (err) {
+        slot.replaceChildren(new Option('Slot load nahi hua', ''));
+        msg.textContent = err.message;
+      }
+    }
+    date.onchange = loadSlots;
+
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const send = form.querySelector('[type=submit]');
+      const data = Object.fromEntries(new FormData(form));
+      send.disabled = true;
+      msg.textContent = 'Booking…';
+      try {
+        await post({ ...data, kind: 'visit', plotId: p.id });
+        const when = new Date(data.date + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+        form.replaceWith(el('p', `Visit confirmed: ${when}, ${data.slot}. Plot ID ${p.trackingId || ''}. Ise note kar lein.`));
+      } catch (err) {
+        await loadSlots();
+        msg.textContent = err.message;
+        send.disabled = false;
+      }
+    };
+    document.body.append(d);
+    d.showModal();
+  }
+
   function show(p) {
-    const d = el('dialog', '', 'width:min(720px,94vw)');
+    const d = el('dialog', '', 'width:min(540px,92vw);padding:18px');
     d.className = 'pm-modal';
     const close = el('button', '×');
     close.type = 'button';
     close.className = 'pm-close';
     close.setAttribute('aria-label', 'Close');
     close.onclick = () => d.close();
-    d.append(close, el('h2', clean(p.title)));
+    d.append(close, el('h2', clean(p.title), 'font-size:21px;margin:0 0 10px'));
 
     const ids = (p.imageUrls || []).map(u => String(u).match(/[?&]id=([\w-]+)/)?.[1]).filter(Boolean);
     let timer;
     if (ids.length) {
-      const img = el('img', '', 'width:100%;height:min(380px,55vh);object-fit:contain;background:#10251b;border-radius:10px;display:block');
+      const img = el('img', '', 'width:100%;height:min(230px,32vh);object-fit:contain;background:#10251b;border-radius:10px;display:block');
       const count = el('span', '', 'font-weight:700');
       let n = 0;
       const go = step => {
@@ -385,10 +442,10 @@ refresh();
       d.append(video);
     }
 
-    const grid = el('div', '', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:16px');
+    const grid = el('div', '', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin-top:10px;font-size:13px');
     const add = (label, value, wide) => {
       if (value === '' || value === undefined) return;
-      const box = el('div', '', 'border:1px solid #dce8e1;border-radius:8px;padding:10px' + (wide ? ';grid-column:1/-1' : ''));
+      const box = el('div', '', 'border:1px solid #dce8e1;border-radius:8px;padding:5px 9px' + (wide ? ';grid-column:1/-1' : ''));
       box.append(el('small', label, 'display:block;color:#566a5e'), el('strong', clean(value), 'white-space:pre-wrap;overflow-wrap:anywhere'));
       grid.append(box);
     };
@@ -402,11 +459,16 @@ refresh();
     add('Road width / access', p.road);
     add('Description', p.description, true);
     d.append(grid);
-    const buyButton = el('button', 'Buy this plot', 'width:100%;margin-top:16px');
-    buyButton.type = 'button';
-    buyButton.className = 'pm-primary';
-    buyButton.onclick = () => buy(p);
-    d.append(buyButton);
+    // Stays at the bottom of the popup, so it is visible without scrolling.
+    const actions = el('div', '', 'position:sticky;bottom:-18px;display:flex;gap:8px;margin:10px -18px -18px;padding:10px 18px;background:#fff');
+    [['Visit plot', visit, 'flex:1;background:#fff;color:#1b7249;border:2px solid #1b7249'], ['Buy this plot', buy, 'flex:1']].forEach(([text, run, css]) => {
+      const b = el('button', text, css + ';padding:10px');
+      b.type = 'button';
+      b.className = 'pm-primary';
+      b.onclick = () => run(p);
+      actions.append(b);
+    });
+    d.append(actions);
 
     if (/^https:\/\//i.test(p.socialUrl || '')) {
       const a = el('a', /instagram/i.test(p.socialUrl) ? 'Instagram par dekhein ↗' : 'Facebook par dekhein ↗', 'display:block;margin-top:14px;color:#1b7249;font-weight:700');

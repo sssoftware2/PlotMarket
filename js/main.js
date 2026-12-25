@@ -293,3 +293,103 @@ refresh();
     else if (!window.PMAuth.session()) window.PMAuth.open('login');
   }, true);
 })();
+
+// Public "Details" popup with every listing field and a photo slideshow
+(() => {
+  let plots = [];
+  fetch(API + '?action=list').then(r => r.json()).then(out => plots = out.plots || []).catch(err => console.error(err));
+
+  const clean = v => String(v ?? '').replace(/^'/, '');
+  const rupees = v => '₹' + Number(v).toLocaleString('en-IN');
+
+  function show(p) {
+    const d = el('dialog', '', 'width:min(720px,94vw)');
+    d.className = 'pm-modal';
+    const close = el('button', '×');
+    close.type = 'button';
+    close.className = 'pm-close';
+    close.setAttribute('aria-label', 'Close');
+    close.onclick = () => d.close();
+    d.append(close, el('h2', clean(p.title)));
+
+    const ids = (p.imageUrls || []).map(u => String(u).match(/[?&]id=([\w-]+)/)?.[1]).filter(Boolean);
+    let timer;
+    if (ids.length) {
+      const img = el('img', '', 'width:100%;height:min(380px,55vh);object-fit:contain;background:#10251b;border-radius:10px;display:block');
+      const count = el('span', '', 'font-weight:700');
+      let n = 0;
+      const go = step => {
+        n = (n + step + ids.length) % ids.length;
+        img.src = `https://drive.google.com/thumbnail?id=${ids[n]}&sz=w1200`;
+        img.alt = `Plot photo ${n + 1}`;
+        count.textContent = `${n + 1} / ${ids.length}`;
+        clearInterval(timer);
+        if (ids.length > 1) timer = setInterval(() => go(1), 3500);
+      };
+      d.append(img);
+      if (ids.length > 1) {
+        const bar = el('div', '', 'display:flex;justify-content:center;align-items:center;gap:16px;margin-top:10px');
+        const arrow = (text, step, label) => {
+          const b = el('button', text, 'width:38px;height:38px;border-radius:50%;border:1px solid #1b7249;background:#fff;color:#1b7249;font-size:20px;cursor:pointer');
+          b.type = 'button';
+          b.setAttribute('aria-label', label);
+          b.onclick = () => go(step);
+          return b;
+        };
+        bar.append(arrow('‹', -1, 'Previous photo'), count, arrow('›', 1, 'Next photo'));
+        d.append(bar);
+      }
+      go(0);
+    }
+
+    if (String(p.videoUrl).startsWith('https://drive.google.com/file/d/')) {
+      const video = el('iframe', '', 'width:100%;height:320px;border:0;margin-top:10px');
+      video.src = p.videoUrl;
+      video.title = 'Plot video';
+      video.allowFullscreen = true;
+      d.append(video);
+    }
+
+    const grid = el('div', '', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:16px');
+    const add = (label, value, wide) => {
+      if (value === '' || value === undefined) return;
+      const box = el('div', '', 'border:1px solid #dce8e1;border-radius:8px;padding:10px' + (wide ? ';grid-column:1/-1' : ''));
+      box.append(el('small', label, 'display:block;color:#566a5e'), el('strong', clean(value), 'white-space:pre-wrap;overflow-wrap:anywhere'));
+      grid.append(box);
+    };
+    add('Plot type', p.type);
+    add('Location', p.location);
+    add('Area (डिसमिल)', p.areaDecimal);
+    add('Rate per डिसमिल', p.ratePerDecimal ? rupees(p.ratePerDecimal) : '');
+    add('Area (sq.ft.)', p.area);
+    add('Expected price', rupees(p.price));
+    add('Road width / access', p.road);
+    add('Description', p.description, true);
+    d.append(grid);
+
+    if (/^https:\/\//i.test(p.socialUrl || '')) {
+      const a = el('a', /instagram/i.test(p.socialUrl) ? 'Instagram par dekhein ↗' : 'Facebook par dekhein ↗', 'display:block;margin-top:14px;color:#1b7249;font-weight:700');
+      a.href = p.socialUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      d.append(a);
+    }
+
+    d.addEventListener('close', () => { clearInterval(timer); d.remove(); });
+    document.body.append(d);
+    d.showModal();
+  }
+
+  window.addEventListener('click', e => {
+    const button = e.target.closest('#listingGrid button, #listingGrid a');
+    if (!button || button.textContent.trim().toLowerCase() !== 'details') return;
+    let card = button;
+    while (card.parentElement && card.parentElement.id !== 'listingGrid') card = card.parentElement;
+    const text = card.textContent;
+    const plot = plots.find(p => text.includes(clean(p.title)) && text.includes(clean(p.location)) && text.includes(rupees(p.price)));
+    if (!plot) return; // sample listings keep their old popup
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    show(plot);
+  }, true);
+})();

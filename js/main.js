@@ -302,42 +302,59 @@ refresh();
   const clean = v => String(v ?? '').replace(/^'/, '');
   const rupees = v => '₹' + Number(v).toLocaleString('en-IN');
 
-  function buy(p) {
-    const user = window.PMAuth.session()?.user;
-    const d = el('dialog');
+  const buyer = () => {
+    try { return JSON.parse(localStorage.getItem('pm_buyer')); } catch { return null; }
+  };
+
+  // Buyer login is separate from the seller login in the header.
+  function buyerAuth(then) {
+    const input = (label, name, attrs) => `<label>${label}<input name="${name}" ${attrs}></label>`;
+    const foot = text => `<p class="pm-error" role="alert"></p><button type="submit" class="pm-primary">${text}</button>`;
+    const phone = input('Mobile number *', 'phone', 'type="tel" required autocomplete="tel"');
+    const d = el('dialog', '', 'width:min(420px,92vw)');
     d.className = 'pm-modal';
     d.innerHTML = `<button type="button" class="pm-close" aria-label="Close">×</button>
-      <h2>Buy this plot</h2><p></p><form>
-      <label>Your name *<input name="name" required maxlength="80" autocomplete="name"></label>
-      <label>Mobile number *<input name="phone" type="tel" required autocomplete="tel"></label>
-      <label>Email<input name="email" type="email" autocomplete="email"></label>
-      <label>Message<input name="message" maxlength="500"></label>
-      <p class="pm-error" role="alert"></p>
-      <button type="submit" class="pm-primary">Send buy request</button></form>`;
-    d.querySelector('p').textContent = `${clean(p.title)} · ${p.trackingId || ''} · ${rupees(p.price)}`;
-    const form = d.querySelector('form');
-    form.elements.name.value = user?.name || '';
-    form.elements.email.value = user?.email || '';
+      <h2>Buyer login</h2><p>Visit book karne ke liye pehle login karein.</p>
+      <div class="pm-tabs"><button type="button" data-tab="buyerLogin">Log in</button><button type="button" data-tab="buyerRegister">New buyer</button></div>
+      <form data-form="buyerLogin">${phone}
+        ${input('Password *', 'password', 'type="password" required autocomplete="current-password"')}${foot('Log in')}</form>
+      <form data-form="buyerRegister">
+        ${input('Name *', 'name', 'required maxlength="80" autocomplete="name"')}${phone}
+        ${input('Email', 'email', 'type="email" autocomplete="email"')}
+        ${input('City / Village *', 'city', 'required maxlength="100"')}
+        ${input('Aapka budget (₹) *', 'budget', 'type="number" required min="1" step="any"')}
+        ${input('Password (8+ characters) *', 'password', 'type="password" required minlength="8" autocomplete="new-password"')}
+        ${foot('Create buyer account')}</form>`;
     d.querySelector('.pm-close').onclick = () => d.close();
     d.addEventListener('close', () => d.remove());
-    form.onsubmit = async e => {
+    const tab = name => {
+      d.querySelectorAll('[data-form]').forEach(f => f.hidden = f.dataset.form !== name);
+      d.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === name));
+    };
+    d.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
+    d.querySelectorAll('form').forEach(form => form.onsubmit = async e => {
       e.preventDefault();
       const send = form.querySelector('[type=submit]'), msg = form.querySelector('.pm-error');
       send.disabled = true;
-      msg.textContent = 'Sending…';
+      msg.textContent = 'Please wait…';
       try {
-        await post({ ...Object.fromEntries(new FormData(form)), kind: 'buy', plotId: p.id });
-        form.replaceWith(el('p', 'Request received. PlotMarket customer care will contact you.'));
+        const out = await post({ ...Object.fromEntries(new FormData(form)), kind: form.dataset.form });
+        localStorage.setItem('pm_buyer', JSON.stringify(out.buyer));
+        d.close();
+        then();
       } catch (err) {
         msg.textContent = err.message;
         send.disabled = false;
       }
-    };
+    });
+    tab('buyerLogin');
     document.body.append(d);
     d.showModal();
   }
 
   function visit(p) {
+    const who = buyer();
+    if (!who) return buyerAuth(() => visit(p));
     const day = offset => new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     const d = el('dialog', '', 'width:min(420px,92vw)');
     d.className = 'pm-modal';
@@ -345,14 +362,17 @@ refresh();
       <h2>Visit plot</h2><p></p><form>
       <label>Visit date *<input name="date" type="date" required min="${day(1)}" max="${day(14)}"></label>
       <label>Available slot *<select name="slot" required disabled><option value="">Pehle date chunein</option></select></label>
-      <label>Your name *<input name="name" required maxlength="80" autocomplete="name"></label>
-      <label>Mobile number *<input name="phone" type="tel" required autocomplete="tel"></label>
       <p class="pm-error" role="alert"></p>
       <button type="submit" class="pm-primary">Confirm visit</button></form>`;
     d.querySelector('p').textContent = `${clean(p.title)} · ${p.trackingId || ''}`;
     const form = d.querySelector('form'), slot = form.elements.slot, date = form.elements.date;
     const msg = form.querySelector('.pm-error');
-    form.elements.name.value = window.PMAuth.session()?.user.name || '';
+    const account = el('p', `Buyer: ${who.name} · ${who.phone} `, 'font-size:13px');
+    const out = el('button', 'Log out', 'border:0;background:none;color:#1b7249;text-decoration:underline;cursor:pointer');
+    out.type = 'button';
+    out.onclick = () => { localStorage.removeItem('pm_buyer'); d.close(); };
+    account.append(out);
+    form.before(account);
     d.querySelector('.pm-close').onclick = () => d.close();
     d.addEventListener('close', () => d.remove());
 
@@ -381,10 +401,15 @@ refresh();
       send.disabled = true;
       msg.textContent = 'Booking…';
       try {
-        await post({ ...data, kind: 'visit', plotId: p.id });
+        await post({ ...data, kind: 'visit', plotId: p.id, buyerToken: who.token });
         const when = new Date(data.date + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
         form.replaceWith(el('p', `Visit confirmed: ${when}, ${data.slot}. Plot ID ${p.trackingId || ''}. Ise note kar lein.`));
       } catch (err) {
+        if (err.message === 'Please log in again.') {
+          localStorage.removeItem('pm_buyer');
+          d.close();
+          return buyerAuth(() => visit(p));
+        }
         await loadSlots();
         msg.textContent = err.message;
         send.disabled = false;
@@ -461,7 +486,7 @@ refresh();
     d.append(grid);
     // Stays at the bottom of the popup, so it is visible without scrolling.
     const actions = el('div', '', 'position:sticky;bottom:-18px;display:flex;gap:8px;margin:10px -18px -18px;padding:10px 18px;background:#fff');
-    [['Visit plot', visit, 'flex:1;background:#fff;color:#1b7249;border:2px solid #1b7249'], ['Buy this plot', buy, 'flex:1']].forEach(([text, run, css]) => {
+    [['Visit plot', visit, 'flex:1']].forEach(([text, run, css]) => {
       const b = el('button', text, css + ';padding:10px');
       b.type = 'button';
       b.className = 'pm-primary';

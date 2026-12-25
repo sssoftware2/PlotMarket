@@ -33,40 +33,22 @@ async function post(body) {
 
 const FEE_LABEL = '₹100';
 
-function loadCheckout() {
-  if (window.Razorpay) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const s = el('script');
-    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    s.onload = resolve;
-    s.onerror = () => { s.remove(); reject(new Error('Payment page load nahi hua.')); };
-    document.head.append(s);
-  });
-}
+// Apne Razorpay Payment Page ka link yahan quotes ke andar paste karein.
+const PAYMENT_PAGE_URL = 'https://rzp.io/rzp/Plotmarket';
 
-// Call only when no <dialog> is open, or the payment window stays hidden behind it.
-async function payFlow(plotId, trackingId) {
-  try {
-    const order = await post({ kind: 'payListing', plotId });
-    if (!order.paid) {
-      await loadCheckout();
-      const user = window.PMAuth.session()?.user;
-      const result = await new Promise((resolve, reject) => {
-        new window.Razorpay({
-          key: order.keyId, order_id: order.orderId, amount: order.amount, currency: 'INR',
-          name: 'PlotMarket', description: 'Listing fee ' + trackingId,
-          prefill: { name: user?.name, email: user?.email },
-          handler: resolve,
-          modal: { ondismiss: () => reject(new Error('Payment poora nahi hua.')) }
-        }).open();
-      });
-      await post({ kind: 'verifyPayment', plotId, paymentId: result.razorpay_payment_id, signature: result.razorpay_signature });
-    }
-    notice(trackingId, 'Payment mil gaya. Listing admin approval ke liye Pending hai.');
-  } catch (err) {
-    notice(trackingId, err.message + ' Listing save hai. My listings mein "Pay ' + FEE_LABEL + '" dabayein.');
-  }
+// Payment is checked by the admin in the Razorpay dashboard; this page cannot verify it.
+function payFlow(plotId, trackingId) {
   refresh();
+  const ready = PAYMENT_PAGE_URL.startsWith('https://');
+  const d = notice(trackingId, ready
+    ? 'Listing save ho gayi. Payment page par ye Plot ID zaroor likhein. Payment check hone ke baad listing approval mein jayegi.'
+    : 'Listing save ho gayi, lekin payment link abhi set nahi hai.');
+  if (!ready) return;
+  const pay = el('a', 'Pay ' + FEE_LABEL, 'display:block;text-decoration:none');
+  pay.className = 'pm-primary';
+  pay.href = PAYMENT_PAGE_URL;
+  pay.onclick = () => { navigator.clipboard?.writeText(trackingId).catch(() => {}); };
+  d.append(pay);
 }
 
 function notice(trackingId, text) {
@@ -80,6 +62,7 @@ function notice(trackingId, text) {
   d.addEventListener('close', () => d.remove());
   document.body.append(d);
   d.showModal();
+  return d;
 }
 
 // openForm() adds a listing; openForm(plot) edits one.

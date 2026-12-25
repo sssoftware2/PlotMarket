@@ -27,3 +27,11 @@
 #pm-mine article p { font-size: 12px; margin: 4px 0; }
 #pm-mine article strong { font-size: 14px; }
 #pm-mine article button { padding: 5px 9px !important; font-size: 12px; }
+
+/* Details popup: thoda chhota */
+.pm-modal:has(img) { width: min(580px, 92vw) !important; padding: 18px; }
+.pm-modal:has(img) h2 { font-size: 22px; margin: 0 0 10px; }
+.pm-modal:has(img) img { height: min(260px, 36vh) !important; }
+.pm-modal:has(img) > div:has(small) { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important; gap: 7px !important; margin-top: 10px !important; }
+.pm-modal:has(img) div:has(> small) { padding: 6px 9px !important; font-size: 13px; }
+.pm-modal:has(img) .pm-primary { margin-top: 10px !important; padding: 10px; }

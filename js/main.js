@@ -31,7 +31,7 @@ async function post(body) {
   return out;
 }
 
-const FEE_LABEL = '₹100';
+const FEE_LABEL = '';
 
 // Apne Razorpay Payment Page ka link yahan quotes ke andar paste karein.
 const PAYMENT_PAGE_URL = 'https://rzp.io/rzp/Plotmarket';
